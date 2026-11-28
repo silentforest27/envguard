@@ -10,21 +10,27 @@ pub fn load_dotenv(path: &Path) -> Result<BTreeMap<String, String>, String> {
     let text = fs::read_to_string(path).map_err(|e| format!("{}: {}", path.display(), e))?;
     let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
     for (lineno, raw) in text.lines().enumerate() {
-        let mut line = raw.trim();
-        if line.is_empty() || line.starts_with('#') {
+        let trimmed_line = raw.trim();
+        if trimmed_line.is_empty() || trimmed_line.starts_with('#') {
             continue;
         }
-        if let Some(rest) = line.strip_prefix("export") {
-            let trimmed = rest.trim_start();
+
+        // Detect `export` using the untrimmed line so whitespace after the
+        // keyword is not lost before we can tell whether it separates the
+        // keyword from the rest of the line.
+        let mut line = trimmed_line;
+        let leading_trimmed = raw.trim_start();
+        if let Some(rest) = leading_trimmed.strip_prefix("export") {
+            let after = rest.trim_start();
             // `export` is only a directive when whitespace separates it from
             // the rest of the line. Lines that become blank or comments after
             // removing that prefix are skipped, just like top-level blank and
             // comment lines.
-            if trimmed.len() < rest.len() {
-                if trimmed.is_empty() || trimmed.starts_with('#') {
+            if after.len() < rest.len() {
+                if after.trim().is_empty() || after.trim_start().starts_with('#') {
                     continue;
                 }
-                line = trimmed;
+                line = after.trim();
                 if line.is_empty() || line.starts_with('#') {
                     continue;
                 }
