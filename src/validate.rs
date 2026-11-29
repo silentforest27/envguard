@@ -36,7 +36,7 @@ pub fn check_type(ty: &VarType, value: &str) -> Result<(), String> {
                     .map(char::is_ascii_alphabetic)
                     .unwrap_or(false)
                 && scheme.chars().all(|c| {
-                    c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.' | '_')
+                    c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.')
                 });
             if !scheme_ok
                 || rest.is_empty()
@@ -433,5 +433,15 @@ B required bool"#).unwrap();
         let mut env = BTreeMap::new();
         env.insert("U".into(), "http://user@@example.com".into());
         assert!(!validate(&s, &env).is_empty());
+    }
+
+    #[test]
+    fn url_rejects_invalid_scheme_chars() {
+        let s = Schema::parse("U required url").unwrap();
+        for value in ["http_://example.com", "a_b://example.com"] {
+            let mut env = BTreeMap::new();
+            env.insert("U".into(), value.into());
+            assert!(!validate(&s, &env).is_empty(), "{} should be invalid", value);
+        }
     }
 }
