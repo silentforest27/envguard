@@ -21,12 +21,17 @@ pub fn load_dotenv(path: &Path) -> Result<BTreeMap<String, String>, String> {
         let mut line = trimmed_line;
         let leading_trimmed = raw.trim_start();
         if let Some(rest) = leading_trimmed.strip_prefix("export") {
-            let after = rest.trim_start();
-            // `export` is only a directive when whitespace separates it from
-            // the rest of the line. Lines that become blank or comments after
-            // removing that prefix are skipped, just like top-level blank and
-            // comment lines.
-            if after.len() < rest.len() {
+            // `export` is only a directive when it forms a complete word,
+            // i.e. when it is followed by whitespace or by the end of the
+            // line. A bare `export` (with or without trailing whitespace)
+            // is an export-only line and is skipped.
+            let is_word_boundary = rest.is_empty() || rest.starts_with(char::is_whitespace);
+            if is_word_boundary {
+                let after = rest.trim_start();
+                // `export` is only a directive when whitespace separates it from
+                // the rest of the line. Lines that become blank or comments after
+                // removing that prefix are skipped, just like top-level blank and
+                // comment lines.
                 if after.trim().is_empty() || after.trim_start().starts_with('#') {
                     continue;
                 }
@@ -193,6 +198,19 @@ mod tests {
         writeln!(f, "export   ").unwrap();
         writeln!(f, "export\t# comment").unwrap();
         writeln!(f, "export   FOO=bar").unwrap();
+        let m = load_dotenv(&p).unwrap();
+        assert_eq!(m.get("FOO").unwrap(), "bar");
+        assert_eq!(m.len(), 1);
+        let _ = fs::remove_file(&p);
+    }
+
+    #[test]
+    fn export_bare_token_is_skipped() {
+        let dir = std::env::temp_dir();
+        let p = dir.join("envguard-export-bare.env");
+        let mut f = fs::File::create(&p).unwrap();
+        write!(f, "export").unwrap();
+        writeln!(f, "FOO=bar").unwrap();
         let m = load_dotenv(&p).unwrap();
         assert_eq!(m.get("FOO").unwrap(), "bar");
         assert_eq!(m.len(), 1);
