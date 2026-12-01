@@ -133,6 +133,7 @@ pub fn check_type(ty: &VarType, value: &str) -> Result<(), String> {
         VarType::Float => {
             if value.is_empty()
                 || value.contains(char::is_whitespace)
+                || value.contains('_')
                 || !value.parse::<f64>().map(|n| n.is_finite()).unwrap_or(false)
             {
                 return Err(format!("invalid value {:?}: expected float", value));
@@ -304,7 +305,7 @@ B required bool"#).unwrap();
             env.insert("F".into(), value.into());
             assert!(validate(&s, &env).is_empty(), "{} should be valid", value);
         }
-        for value in ["", "abc", "NaN", "inf"] {
+        for value in ["", "abc", "NaN", "inf", "1_000", "1_000.0"] {
             let mut env = BTreeMap::new();
             env.insert("F".into(), value.into());
             assert!(!validate(&s, &env).is_empty(), "{} should be invalid", value);
