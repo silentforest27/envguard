@@ -140,6 +140,41 @@ pub fn check_type(ty: &VarType, value: &str) -> Result<(), String> {
             }
             Ok(())
         }
+        VarType::Email => {
+            if value.is_empty() || value.contains(char::is_whitespace) {
+                return Err(format!("invalid value {:?}: expected email", value));
+            }
+            let parts: Vec<&str> = value.split('@').collect();
+            if parts.len() != 2 {
+                return Err(format!("invalid value {:?}: expected email", value));
+            }
+            let (local, domain) = (parts[0], parts[1]);
+            if local.is_empty() || domain.is_empty() {
+                return Err(format!("invalid value {:?}: expected email", value));
+            }
+            if local.starts_with('.')
+                || local.ends_with('.')
+                || local.contains("..")
+                || domain.starts_with('.')
+                || domain.ends_with('.')
+                || domain.contains("..")
+                || !domain.contains('.')
+            {
+                return Err(format!("invalid value {:?}: expected email", value));
+            }
+            for label in domain.split('.') {
+                if label.is_empty()
+                    || label.starts_with('-')
+                    || label.ends_with('-')
+                    || !label
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '-')
+                {
+                    return Err(format!("invalid value {:?}: expected email", value));
+                }
+            }
+            Ok(())
+        }
     }
 }
 
@@ -308,6 +343,33 @@ B required bool"#).unwrap();
         for value in ["", "abc", "NaN", "inf", "1_000", "1_000.0"] {
             let mut env = BTreeMap::new();
             env.insert("F".into(), value.into());
+            assert!(!validate(&s, &env).is_empty(), "{} should be invalid", value);
+        }
+    }
+
+    #[test]
+    fn email_ok_and_invalid() {
+        let s = Schema::parse("E required email").unwrap();
+        for value in ["user@example.com", "a.b+c@sub.example.co.uk", "x@y.io"] {
+            let mut env = BTreeMap::new();
+            env.insert("E".into(), value.into());
+            assert!(validate(&s, &env).is_empty(), "{} should be valid", value);
+        }
+        for value in [
+            "",
+            "not-an-email",
+            "missing-at",
+            "a@@b.com",
+            "@example.com",
+            "user@",
+            "user@example",
+            "user@.com",
+            "user@example.",
+            "user@ex..com",
+            "user name@example.com",
+        ] {
+            let mut env = BTreeMap::new();
+            env.insert("E".into(), value.into());
             assert!(!validate(&s, &env).is_empty(), "{} should be invalid", value);
         }
     }
