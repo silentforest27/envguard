@@ -86,7 +86,7 @@ envguard [--schema FILE] [--env FILE] [--print] [--json]
 ### Library usage
 
 ```rust
-use envguard::{Schema, validate, load_dotenv};
+use envguard::{Schema, validate, load_dotenv, parse_dotenv};
 use std::collections::BTreeMap;
 
 let schema = Schema::parse("PORT optional port 8080\n").unwrap();
@@ -94,6 +94,9 @@ let mut env = BTreeMap::new();
 env.insert("PORT".into(), "9090".into());
 let issues = validate(&schema, &env);
 assert!(issues.is_empty());
+
+let parsed = parse_dotenv("PORT=9090\n").unwrap();
+assert_eq!(parsed.get("PORT").map(String::as_str), Some("9090"));
 ```
 
 ## Build and test

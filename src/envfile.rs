@@ -2,13 +2,9 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 
-pub fn load_dotenv(path: &Path) -> Result<BTreeMap<String, String>, String> {
+pub fn parse_dotenv(text: &str) -> Result<BTreeMap<String, String>, String> {
     let mut map = BTreeMap::new();
-    if !path.exists() {
-        return Ok(map);
-    }
-    let text = fs::read_to_string(path).map_err(|e| format!("{}: {}", path.display(), e))?;
-    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     for (lineno, raw) in text.lines().enumerate() {
         let trimmed_line = raw.trim();
         if trimmed_line.is_empty() || trimmed_line.starts_with('#') {
@@ -52,6 +48,14 @@ pub fn load_dotenv(path: &Path) -> Result<BTreeMap<String, String>, String> {
         map.insert(key.to_string(), value);
     }
     Ok(map)
+}
+
+pub fn load_dotenv(path: &Path) -> Result<BTreeMap<String, String>, String> {
+    if !path.exists() {
+        return Ok(BTreeMap::new());
+    }
+    let text = fs::read_to_string(path).map_err(|e| format!("{}: {}", path.display(), e))?;
+    parse_dotenv(&text)
 }
 
 fn parse_value(input: &str, lineno: usize) -> Result<String, String> {
@@ -280,5 +284,18 @@ mod tests {
         assert_eq!(m.get("FOO").unwrap(), "");
         assert_eq!(m.get("BAR").unwrap(), "#notcomment");
         let _ = fs::remove_file(&p);
+    }
+
+    #[test]
+    fn parse_dotenv_from_string() {
+        let m = parse_dotenv("FOO=bar\nexport BAZ=\"qux\"\n").unwrap();
+        assert_eq!(m.get("FOO").unwrap(), "bar");
+        assert_eq!(m.get("BAZ").unwrap(), "qux");
+    }
+
+    #[test]
+    fn parse_dotenv_strips_byte_order_mark() {
+        let m = parse_dotenv("\u{feff}FOO=bar\n").unwrap();
+        assert_eq!(m.get("FOO").unwrap(), "bar");
     }
 }
