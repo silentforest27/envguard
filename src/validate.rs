@@ -175,6 +175,23 @@ pub fn check_type(ty: &VarType, value: &str) -> Result<(), String> {
             }
             Ok(())
         }
+        VarType::Uuid => {
+            if value.len() != 36 {
+                return Err(format!("invalid value {:?}: expected uuid", value));
+            }
+            let bytes = value.as_bytes();
+            for (i, &b) in bytes.iter().enumerate() {
+                let hyphen_position = matches!(i, 8 | 13 | 18 | 23);
+                if hyphen_position {
+                    if b != b'-' {
+                        return Err(format!("invalid value {:?}: expected uuid", value));
+                    }
+                } else if !b.is_ascii_hexdigit() {
+                    return Err(format!("invalid value {:?}: expected uuid", value));
+                }
+            }
+            Ok(())
+        }
     }
 }
 
@@ -370,6 +387,32 @@ B required bool"#).unwrap();
         ] {
             let mut env = BTreeMap::new();
             env.insert("E".into(), value.into());
+            assert!(!validate(&s, &env).is_empty(), "{} should be invalid", value);
+        }
+    }
+
+    #[test]
+    fn uuid_ok_and_invalid() {
+        let s = Schema::parse("U required uuid").unwrap();
+        for value in [
+            "123e4567-e89b-12d3-a456-426614174000",
+            "00000000-0000-0000-0000-000000000000",
+            "FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF",
+        ] {
+            let mut env = BTreeMap::new();
+            env.insert("U".into(), value.into());
+            assert!(validate(&s, &env).is_empty(), "{} should be valid", value);
+        }
+        for value in [
+            "",
+            "123e4567-e89b-12d3-a456",
+            "123e4567e89b12d3a456426614174000",
+            "123e4567-e89b-12d3-a456-42661417400g",
+            "123e4567-e89b-12d3-a456-426614174000-extra",
+            "gggggggg-gggg-gggg-gggg-gggggggggggg",
+        ] {
+            let mut env = BTreeMap::new();
+            env.insert("U".into(), value.into());
             assert!(!validate(&s, &env).is_empty(), "{} should be invalid", value);
         }
     }

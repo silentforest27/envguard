@@ -8,7 +8,7 @@ loads values from a `.env` file, and applies defaults.
 ## Features
 
 - Required and optional variables
-- Type checking: `string`, `int`, `bool`, `url`, `port`, `float`, `email`
+- Type checking: `string`, `int`, `bool`, `url`, `port`, `float`, `email`, `uuid`
 - Default values for optional variables
 - Default values are type-checked when the schema is parsed
 - Loads `.env` files (with optional `export` prefix and quoted values)
@@ -30,6 +30,7 @@ API_KEY required string
 MAX_RETRIES optional int 3
 THRESHOLD optional float 0.5
 CONTACT_EMAIL optional email ops@example.com
+REQUEST_ID optional uuid 123e4567-e89b-12d3-a456-426614174000
 ```
 
 Lines starting with `#` and blank lines are ignored. Inline comments (a `#`
