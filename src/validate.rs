@@ -192,6 +192,40 @@ pub fn check_type(ty: &VarType, value: &str) -> Result<(), String> {
             }
             Ok(())
         }
+        VarType::Host => {
+            if value.is_empty() || value.contains(char::is_whitespace) {
+                return Err(format!("invalid value {:?}: expected host", value));
+            }
+            if value.parse::<std::net::IpAddr>().is_ok() {
+                return Ok(());
+            }
+            if valid_host(value, false) {
+                Ok(())
+            } else {
+                Err(format!("invalid value {:?}: expected host", value))
+            }
+        }
+        VarType::Ip => {
+            if value.parse::<std::net::IpAddr>().is_ok() {
+                Ok(())
+            } else {
+                Err(format!("invalid value {:?}: expected ip", value))
+            }
+        }
+        VarType::Ipv4 => {
+            if value.parse::<std::net::Ipv4Addr>().is_ok() {
+                Ok(())
+            } else {
+                Err(format!("invalid value {:?}: expected ipv4", value))
+            }
+        }
+        VarType::Ipv6 => {
+            if value.parse::<std::net::Ipv6Addr>().is_ok() {
+                Ok(())
+            } else {
+                Err(format!("invalid value {:?}: expected ipv6", value))
+            }
+        }
     }
 }
 
@@ -548,6 +582,35 @@ B required bool"#).unwrap();
             let mut env = BTreeMap::new();
             env.insert("U".into(), value.into());
             assert!(!validate(&s, &env).is_empty(), "{} should be invalid", value);
+        }
+    }
+
+    #[test]
+    fn host_ip_ok_and_invalid() {
+        let s = Schema::parse("H required host\nI required ip\nV4 required ipv4\nV6 required ipv6").unwrap();
+        for (ty, values) in [
+            ("H", vec!["example.com", "a_b.example.com.", "127.0.0.1", "::1"]),
+            ("I", vec!["127.0.0.1", "::1"]),
+            ("V4", vec!["127.0.0.1"]),
+            ("V6", vec!["::1"]),
+        ] {
+            for value in values {
+                let mut env = BTreeMap::new();
+                env.insert(ty.into(), value.into());
+                assert!(validate(&s, &env).is_empty(), "{} {} should be valid", ty, value);
+            }
+        }
+        for (ty, values) in [
+            ("H", vec!["", "bad host", "999.999.999.999", "::ffff:01.2.3.4"]),
+            ("I", vec!["", "example.com", "999.999.999.999"]),
+            ("V4", vec!["", "::1", "999.999.999.999"]),
+            ("V6", vec!["", "127.0.0.1"]),
+        ] {
+            for value in values {
+                let mut env = BTreeMap::new();
+                env.insert(ty.into(), value.into());
+                assert!(!validate(&s, &env).is_empty(), "{} {} should be invalid", ty, value);
+            }
         }
     }
 }

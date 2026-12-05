@@ -13,6 +13,10 @@ pub enum VarType {
     Float,
     Email,
     Uuid,
+    Host,
+    Ip,
+    Ipv4,
+    Ipv6,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,6 +98,10 @@ impl Schema {
                 "float" => VarType::Float,
                 "email" => VarType::Email,
                 "uuid" => VarType::Uuid,
+                "host" | "hostname" => VarType::Host,
+                "ip" | "ipaddr" | "ip_address" | "ip-address" => VarType::Ip,
+                "ipv4" | "ip4" => VarType::Ipv4,
+                "ipv6" | "ip6" => VarType::Ipv6,
                 other => {
                     return Err(format!("line {}: unknown type '{}'", lineno + 1, other))
                 }
@@ -235,14 +243,16 @@ mod tests {
         assert!(Schema::parse("F optional float not-a-float\n").is_err());
         assert!(Schema::parse("E optional email not-an-email\n").is_err());
         assert!(Schema::parse("U optional uuid not-a-uuid\n").is_err());
+        assert!(Schema::parse("H optional host not a host\n").is_err());
+        assert!(Schema::parse("I optional ip not-an-ip\n").is_err());
     }
 
     #[test]
     fn valid_type_default_accepted() {
         let s = Schema::parse(
-            "PORT optional port 8080\nFLAG optional bool false\nN optional int 42\nURL optional url https://example.com/path\nF optional float 3.14\nE optional email user@example.com\nU optional uuid 123e4567-e89b-12d3-a456-426614174000\n",
+            "PORT optional port 8080\nFLAG optional bool false\nN optional int 42\nURL optional url https://example.com/path\nF optional float 3.14\nE optional email user@example.com\nU optional uuid 123e4567-e89b-12d3-a456-426614174000\nH optional host example.com\nI optional ip 127.0.0.1\nV4 optional ipv4 127.0.0.1\nV6 optional ipv6 ::1\n",
         )
         .unwrap();
-        assert_eq!(s.vars.len(), 7);
+        assert_eq!(s.vars.len(), 11);
     }
 }

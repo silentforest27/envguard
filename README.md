@@ -8,7 +8,7 @@ loads values from a `.env` file, and applies defaults.
 ## Features
 
 - Required and optional variables
-- Type checking: `string`, `int`, `bool`, `url`, `port`, `float`, `email`, `uuid`
+- Type checking: `string`, `int`, `bool`, `url`, `port`, `float`, `email`, `uuid`, `host`, `ip`
 - Default values for optional variables
 - Default values are type-checked when the schema is parsed
 - Loads `.env` files (with optional `export` prefix and quoted values)
@@ -31,11 +31,17 @@ MAX_RETRIES optional int 3
 THRESHOLD optional float 0.5
 CONTACT_EMAIL optional email ops@example.com
 REQUEST_ID optional uuid 123e4567-e89b-12d3-a456-426614174000
+HOST optional host example.com
+ADDRESS optional ip 127.0.0.1
 ```
 
 Lines starting with `#` and blank lines are ignored. Inline comments (a `#`
 preceded by whitespace) are also ignored. Duplicate variable names
 are rejected.
+
+The `host` type accepts a hostname or IP address. The `ip` type accepts an
+IPv4 or IPv6 address; `ipv4` and `ipv6` restrict the accepted family. Common
+aliases such as `hostname`, `ipaddr`, `ip4`, and `ip6` are also accepted.
 
 ## Usage
 
