@@ -8,7 +8,7 @@ loads values from a `.env` file, and applies defaults.
 ## Features
 
 - Required and optional variables
-- Type checking: `string`, `int`, `bool`, `url`, `port`, `float`, `email`, `uuid`, `host`, `ip`
+- Type checking: `string`, `int`, `bool`, `url`, `port`, `float`, `email`, `uuid`, `host`, `ip`, `path`
 - Default values for optional variables
 - Default values are type-checked when the schema is parsed
 - Loads `.env` files (with optional `export` prefix and quoted values)
@@ -33,6 +33,7 @@ CONTACT_EMAIL optional email ops@example.com
 REQUEST_ID optional uuid 123e4567-e89b-12d3-a456-426614174000
 HOST optional host example.com
 ADDRESS optional ip 127.0.0.1
+CONFIG_PATH optional path /etc/envguard/config.toml
 ```
 
 Lines starting with `#` and blank lines are ignored. Inline comments (a `#`
@@ -42,6 +43,9 @@ are rejected.
 The `host` type accepts a hostname or IP address. The `ip` type accepts an
 IPv4 or IPv6 address; `ipv4` and `ipv6` restrict the accepted family. Common
 aliases such as `hostname`, `ipaddr`, `ip4`, and `ip6` are also accepted.
+
+The `path` type accepts a nonempty filesystem path string. It rejects strings
+containing a NUL byte.
 
 ## Usage
 

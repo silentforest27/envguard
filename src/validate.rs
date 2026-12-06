@@ -226,6 +226,13 @@ pub fn check_type(ty: &VarType, value: &str) -> Result<(), String> {
                 Err(format!("invalid value {:?}: expected ipv6", value))
             }
         }
+        VarType::Path => {
+            if value.is_empty() || value.contains('\0') {
+                Err(format!("invalid value {:?}: expected path", value))
+            } else {
+                Ok(())
+            }
+        }
     }
 }
 
@@ -611,6 +618,19 @@ B required bool"#).unwrap();
                 env.insert(ty.into(), value.into());
                 assert!(!validate(&s, &env).is_empty(), "{} {} should be invalid", ty, value);
             }
+        }
+    }
+
+    #[test]
+    fn path_ok_and_invalid() {
+        let s = Schema::parse("P required path").unwrap();
+        let mut env = BTreeMap::new();
+        env.insert("P".into(), "/tmp/envguard".into());
+        assert!(validate(&s, &env).is_empty());
+        for value in ["", "/tmp/env\0guard"] {
+            let mut env = BTreeMap::new();
+            env.insert("P".into(), value.into());
+            assert!(!validate(&s, &env).is_empty(), "{:?} should be invalid", value);
         }
     }
 }
