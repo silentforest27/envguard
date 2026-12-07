@@ -233,6 +233,48 @@ pub fn check_type(ty: &VarType, value: &str) -> Result<(), String> {
                 Ok(())
             }
         }
+        VarType::Date => {
+            if is_date(value) {
+                Ok(())
+            } else {
+                Err(format!("invalid value {:?}: expected date", value))
+            }
+        }
+        VarType::Time => {
+            if is_time(value) {
+                Ok(())
+            } else {
+                Err(format!("invalid value {:?}: expected time", value))
+            }
+        }
+        VarType::Datetime => {
+            if is_datetime(value) {
+                Ok(())
+            } else {
+                Err(format!("invalid value {:?}: expected datetime", value))
+            }
+        }
+        VarType::Duration => {
+            if is_duration(value) {
+                Ok(())
+            } else {
+                Err(format!("invalid value {:?}: expected duration", value))
+            }
+        }
+        VarType::Semver => {
+            if is_semver(value) {
+                Ok(())
+            } else {
+                Err(format!("invalid value {:?}: expected semver", value))
+            }
+        }
+        VarType::Json => {
+            if is_json(value) {
+                Ok(())
+            } else {
+                Err(format!("invalid value {:?}: expected json", value))
+            }
+        }
     }
 }
 
@@ -279,8 +321,6 @@ fn valid_host(host: &str, ipv6: bool) -> bool {
             return false;
         }
 
-        // A trailing dot does not change an IPv4 literal into an ordinary DNS
-        // name, so apply the same IPv4 checks after normalizing that dot.
         let labels: Vec<&str> = host.split('.').collect();
         if labels.len() == 4
             && labels
@@ -310,6 +350,452 @@ fn valid_host(host: &str, ipv6: bool) -> bool {
         }
         true
     }
+}
+
+fn is_leap_year(year: u32) -> bool {
+    (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
+}
+
+fn is_date(value: &str) -> bool {
+    if value.len() != 10 {
+        return false;
+    }
+    let b = value.as_bytes();
+    if b[4] != b'-' || b[7] != b'-' {
+        return false;
+    }
+    for i in [0usize, 1, 2, 3, 5, 6, 8, 9] {
+        if !b[i].is_ascii_digit() {
+            return false;
+        }
+    }
+    let year = value[0..4].parse::<u32>().unwrap();
+    let month = value[5..7].parse::<u32>().unwrap();
+    let day = value[8..10].parse::<u32>().unwrap();
+    if month == 0 || month > 12 || day == 0 {
+        return false;
+    }
+    let max_day = match month {
+        2 => {
+            if is_leap_year(year) {
+                29
+            } else {
+                28
+            }
+        }
+        4 | 6 | 9 | 11 => 30,
+        _ => 31,
+    };
+    day <= max_day
+}
+
+fn valid_tz_offset(value: &str) -> bool {
+    if value == "Z" {
+        return true;
+    }
+    if value.is_empty() {
+        return false;
+    }
+    let (sign, rest) = value.split_at(1);
+    if sign != "+" && sign != "-" {
+        return false;
+    }
+    match rest.len() {
+        2 => rest.bytes().all(u8::is_ascii_digit) && rest.parse::<u8>().map(|h| h <= 23).unwrap_or(false),
+        4 => {
+            if !rest.bytes().all(u8::is_ascii_digit) {
+                return false;
+            }
+            let hour = rest[0..2].parse::<u8>().unwrap_or(255);
+            let minute = rest[2..4].parse::<u8>().unwrap_or(255);
+            hour <= 23 && minute <= 59
+        }
+        5 => {
+            if rest.as_bytes()[2] != b':' {
+                return false;
+            }
+            let hour = rest[0..2].parse::<u8>().unwrap_or(255);
+            let minute = rest[3..5].parse::<u8>().unwrap_or(255);
+            hour <= 23 && minute <= 59
+        }
+        _ => false,
+    }
+}
+
+fn is_time(value: &str) -> bool {
+    if value.is_empty() || value.contains(char::is_whitespace) {
+        return false;
+    }
+    let mut base_end = value.len();
+    let mut tz = "";
+    if value.ends_with('Z') {
+        base_end = value.len() - 1;
+        tz = "Z";
+    } else if let Some(pos) = value[8..].find(|c| c == '+' || c == '-') {
+        let pos = pos + 8;
+        base_end = pos;
+        tz = &value[pos..];
+    }
+    let base = &value[..base_end];
+    if base.len() < 8 {
+        return false;
+    }
+    let b = base.as_bytes();
+    if b[2] != b':' || b[5] != b':' {
+        return false;
+    }
+    let hh = &base[0..2];
+    let mm = &base[3..5];
+    let ss = &base[6..8];
+    if !hh.bytes().all(u8::is_ascii_digit)
+        || !mm.bytes().all(u8::is_ascii_digit)
+        || !ss.bytes().all(u8::is_ascii_digit)
+    {
+        return false;
+    }
+    let hour = hh.parse::<u8>().unwrap_or(255);
+    let minute = mm.parse::<u8>().unwrap_or(255);
+    let second = ss.parse::<u8>().unwrap_or(255);
+    if hour > 23 || minute > 59 || second > 59 {
+        return false;
+    }
+    if base.len() > 8 {
+        if b[8] != b'.' {
+            return false;
+        }
+        let frac = &base[9..];
+        if frac.is_empty() || !frac.bytes().all(u8::is_ascii_digit) {
+            return false;
+        }
+    }
+    if !tz.is_empty() && !valid_tz_offset(tz) {
+        return false;
+    }
+    true
+}
+
+fn is_datetime(value: &str) -> bool {
+    if value.is_empty() || value.contains(char::is_whitespace) && !value.contains(' ') {
+        // Allow a single separating space between date and time.
+    }
+    if value.len() < 19 {
+        return false;
+    }
+    let sep = value.as_bytes()[10];
+    if sep != b'T' && sep != b't' && sep != b' ' {
+        return false;
+    }
+    let date = &value[..10];
+    let time = &value[11..];
+    is_date(date) && is_time(time)
+}
+
+fn is_duration(value: &str) -> bool {
+    if value.is_empty() || value.contains(char::is_whitespace) {
+        return false;
+    }
+    let chars: Vec<char> = value.chars().collect();
+    let mut i = 0;
+    let mut seen_unit = false;
+    while i < chars.len() {
+        if !chars[i].is_ascii_digit() {
+            return false;
+        }
+        while i < chars.len() && chars[i].is_ascii_digit() {
+            i += 1;
+        }
+        if i < chars.len() && chars[i] == '.' {
+            i += 1;
+            if i >= chars.len() || !chars[i].is_ascii_digit() {
+                return false;
+            }
+            while i < chars.len() && chars[i].is_ascii_digit() {
+                i += 1;
+            }
+        }
+        let unit_start = i;
+        if i < chars.len() && chars[i] == 'm' && i + 1 < chars.len() && chars[i + 1] == 's' {
+            i += 2;
+        } else if i < chars.len() && matches!(chars[i], 's' | 'm' | 'h' | 'd' | 'w') {
+            i += 1;
+        } else {
+            return false;
+        }
+        if unit_start == i {
+            return false;
+        }
+        seen_unit = true;
+    }
+    seen_unit
+}
+
+fn valid_core_number(value: &str) -> bool {
+    !value.is_empty()
+        && value.bytes().all(u8::is_ascii_digit)
+        && (value == "0" || !value.starts_with('0'))
+}
+
+fn valid_prerelease_identifier(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        && if value.bytes().all(u8::is_ascii_digit) {
+            value == "0" || !value.starts_with('0')
+        } else {
+            true
+        }
+}
+
+fn valid_build_identifier(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+fn is_semver(value: &str) -> bool {
+    if value.is_empty() || value.contains(char::is_whitespace) {
+        return false;
+    }
+    let (core_and_pre, build) = match value.split_once('+') {
+        Some((left, right)) => (left, Some(right)),
+        None => (value, None),
+    };
+    if let Some(build) = build {
+        if build.is_empty() || !build.split('.').all(valid_build_identifier) {
+            return false;
+        }
+    }
+    let (core, pre) = match core_and_pre.split_once('-') {
+        Some((left, right)) => (left, Some(right)),
+        None => (core_and_pre, None),
+    };
+    let core_parts: Vec<&str> = core.split('.').collect();
+    if core_parts.len() != 3 || !core_parts.iter().all(|part| valid_core_number(part)) {
+        return false;
+    }
+    if let Some(pre) = pre {
+        if pre.is_empty() || !pre.split('.').all(valid_prerelease_identifier) {
+            return false;
+        }
+    }
+    true
+}
+
+struct JsonParser<'a> {
+    chars: Vec<char>,
+    pos: usize,
+    _marker: std::marker::PhantomData<&'a ()>,
+}
+
+impl<'a> JsonParser<'a> {
+    fn new(input: &'a str) -> Self {
+        Self {
+            chars: input.chars().collect(),
+            pos: 0,
+            _marker: std::marker::PhantomData,
+        }
+    }
+
+    fn skip_ws(&mut self) {
+        while self.pos < self.chars.len() && self.chars[self.pos].is_whitespace() {
+            self.pos += 1;
+        }
+    }
+
+    fn parse_value(&mut self) -> bool {
+        self.skip_ws();
+        if self.pos >= self.chars.len() {
+            return false;
+        }
+        match self.chars[self.pos] {
+            '{' => self.parse_object(),
+            '[' => self.parse_array(),
+            '"' => self.parse_string(),
+            't' => self.parse_literal("true"),
+            'f' => self.parse_literal("false"),
+            'n' => self.parse_literal("null"),
+            '-' | '+' | '0'..='9' => self.parse_number(),
+            _ => false,
+        }
+    }
+
+    fn parse_literal(&mut self, literal: &str) -> bool {
+        let expected: Vec<char> = literal.chars().collect();
+        if self.pos + expected.len() > self.chars.len() {
+            return false;
+        }
+        if self.chars[self.pos..self.pos + expected.len()] != expected {
+            return false;
+        }
+        self.pos += expected.len();
+        true
+    }
+
+    fn parse_string(&mut self) -> bool {
+        if self.pos >= self.chars.len() || self.chars[self.pos] != '"' {
+            return false;
+        }
+        self.pos += 1;
+        while self.pos < self.chars.len() {
+            let c = self.chars[self.pos];
+            if c == '"' {
+                self.pos += 1;
+                return true;
+            }
+            if c == '\\' {
+                self.pos += 1;
+                if self.pos >= self.chars.len() {
+                    return false;
+                }
+                match self.chars[self.pos] {
+                    '"' | '\\' | '/' | 'b' | 'f' | 'n' | 'r' | 't' => self.pos += 1,
+                    'u' => {
+                        self.pos += 1;
+                        for _ in 0..4 {
+                            if self.pos >= self.chars.len()
+                                || !self.chars[self.pos].is_ascii_hexdigit()
+                            {
+                                return false;
+                            }
+                            self.pos += 1;
+                        }
+                    }
+                    _ => return false,
+                }
+            } else if (c as u32) < 0x20 {
+                return false;
+            } else {
+                self.pos += 1;
+            }
+        }
+        false
+    }
+
+    fn parse_number(&mut self) -> bool {
+        let start = self.pos;
+        if self.pos < self.chars.len() && (self.chars[self.pos] == '-' || self.chars[self.pos] == '+') {
+            self.pos += 1;
+        }
+        let int_start = self.pos;
+        while self.pos < self.chars.len() && self.chars[self.pos].is_ascii_digit() {
+            self.pos += 1;
+        }
+        if self.pos == int_start {
+            return false;
+        }
+        if int_start == start + 1 && self.chars[start] == '0' && self.pos > int_start + 1 {
+            // leading zero is invalid unless the integer is exactly 0
+            // (handled below by checking the first digit run length)
+        }
+        // Reject leading zeros for multi-digit integers.
+        if self.pos - int_start > 1 && self.chars[int_start] == '0' {
+            return false;
+        }
+        if self.pos < self.chars.len() && self.chars[self.pos] == '.' {
+            self.pos += 1;
+            let frac_start = self.pos;
+            while self.pos < self.chars.len() && self.chars[self.pos].is_ascii_digit() {
+                self.pos += 1;
+            }
+            if self.pos == frac_start {
+                return false;
+            }
+        }
+        if self.pos < self.chars.len() && (self.chars[self.pos] == 'e' || self.chars[self.pos] == 'E') {
+            self.pos += 1;
+            if self.pos < self.chars.len() && (self.chars[self.pos] == '+' || self.chars[self.pos] == '-') {
+                self.pos += 1;
+            }
+            let exp_start = self.pos;
+            while self.pos < self.chars.len() && self.chars[self.pos].is_ascii_digit() {
+                self.pos += 1;
+            }
+            if self.pos == exp_start {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn parse_array(&mut self) -> bool {
+        if self.pos >= self.chars.len() || self.chars[self.pos] != '[' {
+            return false;
+        }
+        self.pos += 1;
+        self.skip_ws();
+        if self.pos < self.chars.len() && self.chars[self.pos] == ']' {
+            self.pos += 1;
+            return true;
+        }
+        loop {
+            if !self.parse_value() {
+                return false;
+            }
+            self.skip_ws();
+            if self.pos >= self.chars.len() {
+                return false;
+            }
+            if self.chars[self.pos] == ',' {
+                self.pos += 1;
+                continue;
+            }
+            if self.chars[self.pos] == ']' {
+                self.pos += 1;
+                return true;
+            }
+            return false;
+        }
+    }
+
+    fn parse_object(&mut self) -> bool {
+        if self.pos >= self.chars.len() || self.chars[self.pos] != '{' {
+            return false;
+        }
+        self.pos += 1;
+        self.skip_ws();
+        if self.pos < self.chars.len() && self.chars[self.pos] == '}' {
+            self.pos += 1;
+            return true;
+        }
+        loop {
+            if !self.parse_string() {
+                return false;
+            }
+            self.skip_ws();
+            if self.pos >= self.chars.len() || self.chars[self.pos] != ':' {
+                return false;
+            }
+            self.pos += 1;
+            if !self.parse_value() {
+                return false;
+            }
+            self.skip_ws();
+            if self.pos >= self.chars.len() {
+                return false;
+            }
+            if self.chars[self.pos] == ',' {
+                self.pos += 1;
+                self.skip_ws();
+                continue;
+            }
+            if self.chars[self.pos] == '}' {
+                self.pos += 1;
+                return true;
+            }
+            return false;
+        }
+    }
+}
+
+fn is_json(value: &str) -> bool {
+    let mut parser = JsonParser::new(value);
+    if !parser.parse_value() {
+        return false;
+    }
+    parser.skip_ws();
+    parser.pos == parser.chars.len()
 }
 
 pub fn validate(schema: &Schema, env: &BTreeMap<String, String>) -> Vec<Issue> {

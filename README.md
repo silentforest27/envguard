@@ -8,7 +8,7 @@ loads values from a `.env` file, and applies defaults.
 ## Features
 
 - Required and optional variables
-- Type checking: `string`, `int`, `bool`, `url`, `port`, `float`, `email`, `uuid`, `host`, `ip`, `path`
+- Type checking: `string`, `int`, `bool`, `url`, `port`, `float`, `email`, `uuid`, `host`, `ip`, `path`, `date`, `time`, `datetime`, `duration`, `semver`, `json`
 - Default values for optional variables
 - Default values are type-checked when the schema is parsed
 - Loads `.env` files (with optional `export` prefix and quoted values)
@@ -34,6 +34,12 @@ REQUEST_ID optional uuid 123e4567-e89b-12d3-a456-426614174000
 HOST optional host example.com
 ADDRESS optional ip 127.0.0.1
 CONFIG_PATH optional path /etc/envguard/config.toml
+START_DATE optional date 2024-01-01
+START_TIME optional time 09:30:00
+STARTED_AT optional datetime 2024-01-01T09:30:00Z
+TIMEOUT optional duration 30s
+VERSION optional semver 1.2.3
+METADATA optional json {"ok":true}
 ```
 
 Lines starting with `#` and blank lines are ignored. Inline comments (a `#`
@@ -46,6 +52,13 @@ aliases such as `hostname`, `ipaddr`, `ip4`, and `ip6` are also accepted.
 
 The `path` type accepts a nonempty filesystem path string. It rejects strings
 containing a NUL byte.
+
+The `date` type accepts an ISO 8601 calendar date (`YYYY-MM-DD`). The `time`
+type accepts `HH:MM:SS` with an optional fractional part and timezone offset.
+The `datetime` type accepts an ISO 8601 date and time separated by `T` or a
+space. The `duration` type accepts Go-style durations such as `30s`, `5m`,
+`1h30m`, or `500ms`. The `semver` type accepts semantic version strings.
+The `json` type accepts a JSON value.
 
 ## Usage
 

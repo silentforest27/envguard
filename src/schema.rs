@@ -18,6 +18,12 @@ pub enum VarType {
     Ipv4,
     Ipv6,
     Path,
+    Date,
+    Time,
+    Datetime,
+    Duration,
+    Semver,
+    Json,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,8 +46,6 @@ impl Schema {
         let mut seen = BTreeSet::new();
         for (lineno, raw) in text.lines().enumerate() {
             let mut line = raw.trim();
-            // Strip inline comments: a '#' preceded by whitespace (or at the
-            // start of the line) begins a comment, mirroring .env parsing.
             if let Some(idx) = line.char_indices().find_map(|(i, c)| {
                 if c == '#'
                     && (i == 0
@@ -104,6 +108,14 @@ impl Schema {
                 "ipv4" | "ip4" => VarType::Ipv4,
                 "ipv6" | "ip6" => VarType::Ipv6,
                 "path" => VarType::Path,
+                "date" | "iso_date" | "isodate" => VarType::Date,
+                "time" | "iso_time" | "isotime" => VarType::Time,
+                "datetime" | "date_time" | "timestamp" | "iso_datetime" | "isodatetime" | "rfc3339" => {
+                    VarType::Datetime
+                }
+                "duration" | "dur" => VarType::Duration,
+                "semver" | "version" => VarType::Semver,
+                "json" | "json_value" => VarType::Json,
                 other => {
                     return Err(format!("line {}: unknown type '{}'", lineno + 1, other))
                 }
@@ -248,14 +260,20 @@ mod tests {
         assert!(Schema::parse("H optional host not a host\n").is_err());
         assert!(Schema::parse("I optional ip not-an-ip\n").is_err());
         assert!(Schema::parse("P optional path \u{0}\n").is_err());
+        assert!(Schema::parse("D optional date not-a-date\n").is_err());
+        assert!(Schema::parse("T optional time not-a-time\n").is_err());
+        assert!(Schema::parse("DT optional datetime not-a-datetime\n").is_err());
+        assert!(Schema::parse("DU optional duration not-a-duration\n").is_err());
+        assert!(Schema::parse("S optional semver not-a-semver\n").is_err());
+        assert!(Schema::parse("J optional json not-json\n").is_err());
     }
 
     #[test]
     fn valid_type_default_accepted() {
         let s = Schema::parse(
-            "PORT optional port 8080\nFLAG optional bool false\nN optional int 42\nURL optional url https://example.com/path\nF optional float 3.14\nE optional email user@example.com\nU optional uuid 123e4567-e89b-12d3-a456-426614174000\nH optional host example.com\nI optional ip 127.0.0.1\nV4 optional ipv4 127.0.0.1\nV6 optional ipv6 ::1\nP optional path /tmp/envguard\n",
+            "PORT optional port 8080\nFLAG optional bool false\nN optional int 42\nURL optional url https://example.com/path\nF optional float 3.14\nE optional email user@example.com\nU optional uuid 123e4567-e89b-12d3-a456-426614174000\nH optional host example.com\nI optional ip 127.0.0.1\nV4 optional ipv4 127.0.0.1\nV6 optional ipv6 ::1\nP optional path /tmp/envguard\nD optional date 2024-02-29\nT optional time 23:59:59\nDT optional datetime 2024-01-01T00:00:00Z\nDU optional duration 1h30m\nS optional semver 1.2.3-rc.1+build.5\nJ optional json {\"ok\":true}\n",
         )
         .unwrap();
-        assert_eq!(s.vars.len(), 12);
+        assert_eq!(s.vars.len(), 18);
     }
 }
