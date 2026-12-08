@@ -5,9 +5,13 @@ use std::path::Path;
 pub fn parse_dotenv(text: &str) -> Result<BTreeMap<String, String>, String> {
     let mut map = BTreeMap::new();
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
-    for (lineno, raw) in text.lines().enumerate() {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut i = 0;
+    while i < lines.len() {
+        let raw = lines[i];
         let trimmed_line = raw.trim();
         if trimmed_line.is_empty() || trimmed_line.starts_with('#') {
+            i += 1;
             continue;
         }
 
@@ -29,23 +33,34 @@ pub fn parse_dotenv(text: &str) -> Result<BTreeMap<String, String>, String> {
                 // removing that prefix are skipped, just like top-level blank and
                 // comment lines.
                 if after.trim().is_empty() || after.trim_start().starts_with('#') {
+                    i += 1;
                     continue;
                 }
                 line = after.trim();
                 if line.is_empty() || line.starts_with('#') {
+                    i += 1;
                     continue;
                 }
             }
         }
-        let (key, value) = line
+        let (key, value_raw) = line
             .split_once('=')
-            .ok_or_else(|| format!("line {}: missing '='", lineno + 1))?;
+            .ok_or_else(|| format!("line {}: missing '='", i + 1))?;
         let key = key.trim();
         if key.is_empty() {
-            return Err(format!("line {}: empty key", lineno + 1));
+            return Err(format!("line {}: empty key", i + 1));
         }
-        let value = parse_value(value, lineno + 1)?;
+
+        let first_char = value_raw.trim().chars().next();
+        let (value, next_i) = if matches!(first_char, Some('\'') | Some('"')) {
+            parse_quoted_value(&lines, i, value_raw, i + 1)?
+        } else {
+            let value = parse_value(value_raw, i + 1)?;
+            (value, i + 1)
+        };
+
         map.insert(key.to_string(), value);
+        i = next_i;
     }
     Ok(map)
 }
@@ -151,6 +166,115 @@ fn parse_value(input: &str, lineno: usize) -> Result<String, String> {
             None => trimmed,
         };
         Ok(value.to_string())
+    }
+}
+
+fn parse_quoted_value(
+    lines: &[&str],
+    start_idx: usize,
+    first_value_raw: &str,
+    lineno: usize,
+) -> Result<(String, usize), String> {
+    let trimmed = first_value_raw.trim();
+    let quote = trimmed.chars().next().ok_or_else(|| {
+        format!("line {}: expected quoted value", lineno)
+    })?;
+
+    if quote == '\'' {
+        let rest = &trimmed[1..];
+        if let Some(end) = rest.find('\'') {
+            let content = &rest[..end];
+            let trailing_raw = &rest[end + 1..];
+            validate_trailing(trailing_raw, lineno)?;
+            return Ok((content.to_string(), start_idx + 1));
+        }
+
+        let mut content = String::from(rest);
+        let mut j = start_idx + 1;
+        while j < lines.len() {
+            let line = lines[j];
+            if let Some(end) = line.find('\'') {
+                content.push('\n');
+                content.push_str(&line[..end]);
+                let trailing_raw = &line[end + 1..];
+                validate_trailing(trailing_raw, j + 1)?;
+                return Ok((content, j + 1));
+            }
+            content.push('\n');
+            content.push_str(line);
+            j += 1;
+        }
+        Err(format!("line {}: unterminated single-quoted value", lineno))
+    } else if quote == '"' {
+        let rest = &trimmed[1..];
+        let (mut content, closed) = scan_double_segment(rest)?;
+        if let Some(idx) = closed {
+            let trailing_raw = &rest[idx + 1..];
+            validate_trailing(trailing_raw, lineno)?;
+            return Ok((content, start_idx + 1));
+        }
+
+        let mut j = start_idx + 1;
+        while j < lines.len() {
+            let line = lines[j];
+            let (segment, closed) = scan_double_segment(line)?;
+            content.push('\n');
+            content.push_str(&segment);
+            if let Some(idx) = closed {
+                let trailing_raw = &line[idx + 1..];
+                validate_trailing(trailing_raw, j + 1)?;
+                return Ok((content, j + 1));
+            }
+            j += 1;
+        }
+        Err(format!("line {}: unterminated double-quoted value", lineno))
+    } else {
+        Err(format!("line {}: expected quoted value", lineno))
+    }
+}
+
+fn scan_double_segment(input: &str) -> Result<(String, Option<usize>), String> {
+    let mut result = String::new();
+    let mut chars = input.char_indices();
+    while let Some((idx, c)) = chars.next() {
+        if c == '\\' {
+            match chars.next() {
+                Some((_, 'n')) => result.push('\n'),
+                Some((_, 't')) => result.push('\t'),
+                Some((_, 'r')) => result.push('\r'),
+                Some((_, '"')) => result.push('"'),
+                Some((_, x)) if x == '\\' => result.push('\\'),
+                Some((_, other)) => {
+                    result.push('\\');
+                    result.push(other);
+                }
+                None => {
+                    result.push('\\');
+                    return Ok((result, None));
+                }
+            }
+        } else if c == '"' {
+            return Ok((result, Some(idx)));
+        } else {
+            result.push(c);
+        }
+    }
+    Ok((result, None))
+}
+
+fn validate_trailing(trailing_raw: &str, lineno: usize) -> Result<(), String> {
+    let trailing = trailing_raw.trim();
+    if trailing.is_empty() {
+        return Ok(());
+    }
+    let leading = trailing_raw.trim_start();
+    if leading.starts_with('#') && trailing_raw.len() > leading.len() {
+        Ok(())
+    } else {
+        Err(format!(
+            "line {}: unexpected trailing data after quoted value",
+            lineno
+        ))
     }
 }
 
