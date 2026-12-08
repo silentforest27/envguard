@@ -5,12 +5,13 @@ use std::process;
 fn print_help() {
     println!("envguard - validate environment variables against a schema");
     println!();
-    println!("Usage: envguard [--schema FILE] [--env FILE] [--print] [--json]");
+    println!("Usage: envguard [--schema FILE] [--env FILE] [--print] [--json] [--strict]");
     println!();
     println!("  --schema FILE   schema file (default .env.schema)");
     println!("  --env FILE      env file (default .env; missing file is ok)");
     println!("  --print         print resolved values");
     println!("  --json          print machine-readable JSON result");
+    println!("  --strict        reject variables in the env file not declared in the schema");
     println!("  --version       print version and exit");
     println!("  -h, --help      show this help");
 }
@@ -37,6 +38,7 @@ fn main() {
     let mut env_path = String::from(".env");
     let mut print = false;
     let mut json = false;
+    let mut strict = false;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -64,6 +66,7 @@ fn main() {
             }
             "--print" => print = true,
             "--json" => json = true,
+            "--strict" => strict = true,
             "--version" => {
                 println!("envguard {}", env!("CARGO_PKG_VERSION"));
                 return;
@@ -88,18 +91,29 @@ fn main() {
         }
     };
 
-    let mut env: BTreeMap<String, String> = match load_dotenv(std::path::Path::new(&env_path)) {
+    let dotenv: BTreeMap<String, String> = match load_dotenv(std::path::Path::new(&env_path)) {
         Ok(m) => m,
         Err(e) => {
             eprintln!("envguard: {}", e);
             process::exit(2);
         }
     };
+    let mut env: BTreeMap<String, String> = dotenv.clone();
     for (k, v) in std::env::vars() {
         env.insert(k, v);
     }
 
-    let issues = validate(&schema, &env);
+    let mut issues = validate(&schema, &env);
+    if strict {
+        for key in dotenv.keys() {
+            if !schema.vars.iter().any(|var| var.name == *key) {
+                issues.push(envguard::Issue {
+                    var: key.clone(),
+                    message: "not declared in schema".to_string(),
+                });
+            }
+        }
+    }
     if json {
         let mut values = String::from("{");
         let rv = resolved_values(&schema, &env);

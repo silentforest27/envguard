@@ -130,3 +130,38 @@ fn json_failure() {
     assert!(stdout.contains("\"var\":\"API_KEY\""));
     assert!(stdout.contains("\"var\":\"PORT\""));
 }
+
+#[test]
+fn strict_rejects_undeclared_env_variable() {
+    let dir = tmpdir("strict-reject");
+    fs::write(dir.join(".env.schema"), "FOO optional string\n").unwrap();
+    fs::write(dir.join(".env"), "FOO=bar\nBAR=baz\n").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_envguard"))
+        .arg("--schema")
+        .arg(dir.join(".env.schema"))
+        .arg("--env")
+        .arg(dir.join(".env"))
+        .arg("--strict")
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("BAR"));
+    assert!(stderr.contains("not declared in schema"));
+}
+
+#[test]
+fn strict_accepts_declared_env_variable() {
+    let dir = tmpdir("strict-accept");
+    fs::write(dir.join(".env.schema"), "FOO optional string\n").unwrap();
+    fs::write(dir.join(".env"), "FOO=bar\n").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_envguard"))
+        .arg("--schema")
+        .arg(dir.join(".env.schema"))
+        .arg("--env")
+        .arg(dir.join(".env"))
+        .arg("--strict")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+}
