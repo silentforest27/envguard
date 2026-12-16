@@ -165,3 +165,25 @@ fn strict_accepts_declared_env_variable() {
         .unwrap();
     assert!(out.status.success());
 }
+
+#[test]
+fn multiple_env_files_merge() {
+    let dir = tmpdir("multiple-env");
+    fs::write(dir.join(".env.schema"), "FOO optional string\nBAR optional string\n").unwrap();
+    fs::write(dir.join("base.env"), "FOO=from-base\nBAR=from-base\n").unwrap();
+    fs::write(dir.join("override.env"), "BAR=from-override\n").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_envguard"))
+        .arg("--schema")
+        .arg(dir.join(".env.schema"))
+        .arg("--env")
+        .arg(dir.join("base.env"))
+        .arg("--env")
+        .arg(dir.join("override.env"))
+        .arg("--print")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("FOO=from-base"));
+    assert!(stdout.contains("BAR=from-override"));
+}

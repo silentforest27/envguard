@@ -5,10 +5,10 @@ use std::process;
 fn print_help() {
     println!("envguard - validate environment variables against a schema");
     println!();
-    println!("Usage: envguard [--schema FILE] [--env FILE] [--print] [--json] [--strict]");
+    println!("Usage: envguard [--schema FILE] [--env FILE]... [--print] [--json] [--strict]");
     println!();
     println!("  --schema FILE   schema file (default .env.schema)");
-    println!("  --env FILE      env file (default .env; missing file is ok)");
+    println!("  --env FILE      env file (default .env; missing file is ok; may be repeated)");
     println!("  --print         print resolved values");
     println!("  --json          print machine-readable JSON result");
     println!("  --strict        reject variables in the env file not declared in the schema");
@@ -35,7 +35,7 @@ fn json_escape(s: &str) -> String {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let mut schema_path = String::from(".env.schema");
-    let mut env_path = String::from(".env");
+    let mut env_paths: Vec<String> = Vec::new();
     let mut print = false;
     let mut json = false;
     let mut strict = false;
@@ -59,10 +59,10 @@ fn main() {
                     eprintln!("envguard: --env requires a value");
                     process::exit(2);
                 }
-                env_path = args[i].clone();
+                env_paths.push(args[i].clone());
             }
             arg if arg.starts_with("--env=") => {
-                env_path = arg["--env=".len()..].to_string();
+                env_paths.push(arg["--env=".len()..].to_string());
             }
             "--print" => print = true,
             "--json" => json = true,
@@ -83,6 +83,10 @@ fn main() {
         i += 1;
     }
 
+    if env_paths.is_empty() {
+        env_paths.push(String::from(".env"));
+    }
+
     let schema = match envguard::Schema::from_file(std::path::Path::new(&schema_path)) {
         Ok(s) => s,
         Err(e) => {
@@ -91,13 +95,19 @@ fn main() {
         }
     };
 
-    let dotenv: BTreeMap<String, String> = match load_dotenv(std::path::Path::new(&env_path)) {
-        Ok(m) => m,
-        Err(e) => {
-            eprintln!("envguard: {}", e);
-            process::exit(2);
+    let mut dotenv: BTreeMap<String, String> = BTreeMap::new();
+    for env_path in &env_paths {
+        let parsed = match load_dotenv(std::path::Path::new(env_path)) {
+            Ok(m) => m,
+            Err(e) => {
+                eprintln!("envguard: {}", e);
+                process::exit(2);
+            }
+        };
+        for (key, value) in parsed {
+            dotenv.insert(key, value);
         }
-    };
+    }
     let mut env: BTreeMap<String, String> = dotenv.clone();
     for (k, v) in std::env::vars() {
         env.insert(k, v);
