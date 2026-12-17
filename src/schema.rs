@@ -45,34 +45,47 @@ impl Schema {
         let mut vars = Vec::new();
         let mut seen = BTreeSet::new();
         for (lineno, raw) in text.lines().enumerate() {
-            let mut line = raw.trim();
-            if let Some(idx) = line.char_indices().find_map(|(i, c)| {
-                if c == '#'
-                    && (i == 0
-                        || line[..i]
-                            .chars()
-                            .last()
-                            .map(char::is_whitespace)
-                            .unwrap_or(false))
-                {
-                    Some(i)
-                } else {
-                    None
-                }
-            }) {
-                line = line[..idx].trim();
-            }
+            let line = raw.trim();
+            let line = strip_inline_comment(line).trim();
             if line.is_empty() {
                 continue;
             }
-            let parts: Vec<&str> = line.split_whitespace().collect();
-            if parts.len() < 3 {
+
+            // Parse the first three whitespace-delimited fields while retaining
+            // the remainder of the line verbatim as the default value. This keeps
+            // intentional spaces in defaults such as JSON values.
+            let mut cursor = 0usize;
+            let mut tokens: Vec<&str> = Vec::with_capacity(3);
+            for _ in 0..3 {
+                while cursor < line.len() {
+                    let c = line[cursor..].chars().next().unwrap();
+                    if !c.is_whitespace() {
+                        break;
+                    }
+                    cursor += c.len_utf8();
+                }
+                if cursor >= line.len() {
+                    break;
+                }
+                let start = cursor;
+                while cursor < line.len() {
+                    let c = line[cursor..].chars().next().unwrap();
+                    if c.is_whitespace() {
+                        break;
+                    }
+                    cursor += c.len_utf8();
+                }
+                tokens.push(&line[start..cursor]);
+            }
+
+            if tokens.len() < 3 {
                 return Err(format!(
                     "line {}: expected at least 3 fields (name required|optional type [default])",
                     lineno + 1
                 ));
             }
-            let name = parts[0].to_string();
+
+            let name = tokens[0].to_string();
             if !is_valid_name(&name) {
                 return Err(format!(
                     "line {}: invalid variable name '{}'",
@@ -83,7 +96,7 @@ impl Schema {
             if !seen.insert(name.clone()) {
                 return Err(format!("line {}: duplicate variable '{}'", lineno + 1, name));
             }
-            let required = match parts[1] {
+            let required = match tokens[1] {
                 "required" => true,
                 "optional" => false,
                 other => {
@@ -94,7 +107,7 @@ impl Schema {
                     ))
                 }
             };
-            let ty = match parts[2] {
+            let ty = match tokens[2] {
                 "string" => VarType::String,
                 "int" => VarType::Int,
                 "bool" => VarType::Bool,
@@ -120,7 +133,16 @@ impl Schema {
                     return Err(format!("line {}: unknown type '{}'", lineno + 1, other))
                 }
             };
-            let default = if parts.len() >= 4 {
+
+            while cursor < line.len() {
+                let c = line[cursor..].chars().next().unwrap();
+                if !c.is_whitespace() {
+                    break;
+                }
+                cursor += c.len_utf8();
+            }
+            let default_value = line[cursor..].trim().to_string();
+            let default = if !default_value.is_empty() {
                 if required {
                     return Err(format!(
                         "line {}: default value not allowed for required variable '{}'",
@@ -128,7 +150,6 @@ impl Schema {
                         name
                     ));
                 }
-                let default_value = parts[3..].join(" ");
                 if let Err(e) = check_type(&ty, &default_value) {
                     return Err(format!(
                         "line {}: invalid default value for '{}': {}",
@@ -141,6 +162,7 @@ impl Schema {
             } else {
                 None
             };
+
             vars.push(VarSpec {
                 name,
                 required,
@@ -163,6 +185,53 @@ impl std::str::FromStr for Schema {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         Self::parse(s)
     }
+}
+
+fn strip_inline_comment(line: &str) -> &str {
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut escape = false;
+
+    for (i, c) in line.char_indices() {
+        if in_double {
+            if escape {
+                escape = false;
+                continue;
+            }
+            if c == '\\' {
+                escape = true;
+                continue;
+            }
+            if c == '"' {
+                let next = line[i + c.len_utf8()..].chars().next();
+                if next.map_or(true, |n| n.is_whitespace() || n == '#') {
+                    in_double = false;
+                }
+            }
+            continue;
+        }
+
+        if in_single {
+            if c == '\'' {
+                let next = line[i + c.len_utf8()..].chars().next();
+                if next.map_or(true, |n| n.is_whitespace() || n == '#') {
+                    in_single = false;
+                }
+            }
+            continue;
+        }
+
+        let previous = line[..i].chars().last();
+        let at_boundary = i == 0 || previous.map(char::is_whitespace).unwrap_or(false);
+        match c {
+            '\'' if at_boundary => in_single = true,
+            '"' if at_boundary => in_double = true,
+            '#' if at_boundary => return &line[..i],
+            _ => {}
+        }
+    }
+
+    line
 }
 
 fn is_valid_name(name: &str) -> bool {
@@ -209,6 +278,18 @@ mod tests {
         assert_eq!(s.vars.len(), 2);
         assert_eq!(s.vars[0].default.as_deref(), Some("8080"));
         assert_eq!(s.vars[1].default.as_deref(), Some("bar"));
+    }
+
+    #[test]
+    fn preserves_spaces_in_defaults() {
+        let s = Schema::parse("MSG optional string hello   world\n").unwrap();
+        assert_eq!(s.vars[0].default.as_deref(), Some("hello   world"));
+    }
+
+    #[test]
+    fn quoted_default_keeps_inline_hash() {
+        let s = Schema::parse("MSG optional string \"a # b\" # trailing\n").unwrap();
+        assert_eq!(s.vars[0].default.as_deref(), Some("\"a # b\""));
     }
 
     #[test]
