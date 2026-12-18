@@ -175,7 +175,7 @@ impl Schema {
 
     pub fn from_file(path: &Path) -> Result<Self, String> {
         let text = fs::read_to_string(path).map_err(|e| format!("{}: {}", path.display(), e))?;
-        Self::parse(&text)
+        Self::parse(&text).map_err(|e| format!("{}: {}", path.display(), e))
     }
 }
 
