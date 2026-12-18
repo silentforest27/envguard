@@ -203,20 +203,14 @@ fn strip_inline_comment(line: &str) -> &str {
                 continue;
             }
             if c == '"' {
-                let next = line[i + c.len_utf8()..].chars().next();
-                if next.map_or(true, |n| n.is_whitespace() || n == '#') {
-                    in_double = false;
-                }
+                in_double = false;
             }
             continue;
         }
 
         if in_single {
             if c == '\'' {
-                let next = line[i + c.len_utf8()..].chars().next();
-                if next.map_or(true, |n| n.is_whitespace() || n == '#') {
-                    in_single = false;
-                }
+                in_single = false;
             }
             continue;
         }
@@ -225,7 +219,7 @@ fn strip_inline_comment(line: &str) -> &str {
         let at_boundary = i == 0 || previous.map(char::is_whitespace).unwrap_or(false);
         match c {
             '\'' if at_boundary => in_single = true,
-            '"' if at_boundary => in_double = true,
+            '"' => in_double = true,
             '#' if at_boundary => return &line[..i],
             _ => {}
         }
@@ -290,6 +284,13 @@ mod tests {
     fn quoted_default_keeps_inline_hash() {
         let s = Schema::parse("MSG optional string \"a # b\" # trailing\n").unwrap();
         assert_eq!(s.vars[0].default.as_deref(), Some("\"a # b\""));
+    }
+
+    #[test]
+    fn json_default_preserves_inline_hash() {
+        let s = Schema::parse(r##"META optional json {"msg":"a # b"} # trailing"##).unwrap();
+        assert_eq!(s.vars.len(), 1);
+        assert_eq!(s.vars[0].default.as_deref(), Some(r##"{"msg":"a # b"}"##));
     }
 
     #[test]
