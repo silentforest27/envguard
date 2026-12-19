@@ -97,7 +97,7 @@ API_KEY: missing required variable
 ### Options
 
 ```
-envguard [--schema FILE] [--env FILE]... [--print] [--json] [--strict]
+envguard [--schema FILE] [--env FILE]... [--print] [--json] [--strict] [--quiet]
 ```
 
 - `--schema FILE`  schema file (default `.env.schema`)
@@ -105,6 +105,7 @@ envguard [--schema FILE] [--env FILE]... [--print] [--json] [--strict]
 - `--print`        print resolved values (name=value or name=<unset>)
 - `--json`         print a machine-readable JSON object with `ok`, `issues`, and `values`
 - `--strict`       reject variables present in the env file but not declared in the schema
+- `--quiet, -q`    suppress the success message
 - `--version`      print version and exit
 - `-h, --help`     show help
 

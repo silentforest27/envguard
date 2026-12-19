@@ -187,3 +187,22 @@ fn multiple_env_files_merge() {
     assert!(stdout.contains("FOO=from-base"));
     assert!(stdout.contains("BAR=from-override"));
 }
+
+#[test]
+fn quiet_success_suppresses_success_message() {
+    let dir = tmpdir("quiet-success");
+    fs::write(dir.join(".env.schema"), "PORT optional port 8080\n").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_envguard"))
+        .arg("--schema")
+        .arg(dir.join(".env.schema"))
+        .arg("--env")
+        .arg(dir.join(".env"))
+        .arg("--quiet")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(!stdout.contains("all variables valid"));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.is_empty());
+}

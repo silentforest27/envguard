@@ -5,13 +5,14 @@ use std::process;
 fn print_help() {
     println!("envguard - validate environment variables against a schema");
     println!();
-    println!("Usage: envguard [--schema FILE] [--env FILE]... [--print] [--json] [--strict]");
+    println!("Usage: envguard [--schema FILE] [--env FILE]... [--print] [--json] [--strict] [--quiet]");
     println!();
     println!("  --schema FILE   schema file (default .env.schema)");
     println!("  --env FILE      env file (default .env; missing file is ok; may be repeated)");
     println!("  --print         print resolved values");
     println!("  --json          print machine-readable JSON result");
     println!("  --strict        reject variables in the env file not declared in the schema");
+    println!("  --quiet, -q     suppress the success message");
     println!("  --version       print version and exit");
     println!("  -h, --help      show this help");
 }
@@ -39,6 +40,7 @@ fn main() {
     let mut print = false;
     let mut json = false;
     let mut strict = false;
+    let mut quiet = false;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -67,6 +69,7 @@ fn main() {
             "--print" => print = true,
             "--json" => json = true,
             "--strict" => strict = true,
+            "--quiet" | "-q" => quiet = true,
             "--version" => {
                 println!("envguard {}", env!("CARGO_PKG_VERSION"));
                 return;
@@ -173,7 +176,7 @@ fn main() {
         }
     }
     if issues.is_empty() {
-        if !print && !json {
+        if !print && !json && !quiet {
             println!("envguard: all variables valid");
         }
         process::exit(0);
