@@ -209,6 +209,14 @@ fn strip_inline_comment(line: &str) -> &str {
         }
 
         if in_single {
+            if escape {
+                escape = false;
+                continue;
+            }
+            if c == '\\' {
+                escape = true;
+                continue;
+            }
             if c == '\'' {
                 in_single = false;
             }
@@ -284,6 +292,12 @@ mod tests {
     fn quoted_default_keeps_inline_hash() {
         let s = Schema::parse("MSG optional string \"a # b\" # trailing\n").unwrap();
         assert_eq!(s.vars[0].default.as_deref(), Some("\"a # b\""));
+    }
+
+    #[test]
+    fn single_quoted_default_with_escaped_quote() {
+        let s = Schema::parse(r"MSG optional string 'it\'s' # trailing").unwrap();
+        assert_eq!(s.vars[0].default.as_deref(), Some(r"'it\'s'"));
     }
 
     #[test]
