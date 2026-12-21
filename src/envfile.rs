@@ -70,7 +70,7 @@ pub fn load_dotenv(path: &Path) -> Result<BTreeMap<String, String>, String> {
         return Ok(BTreeMap::new());
     }
     let text = fs::read_to_string(path).map_err(|e| format!("{}: {}", path.display(), e))?;
-    parse_dotenv(&text)
+    parse_dotenv(&text).map_err(|e| format!("{}: {}", path.display(), e))
 }
 
 fn parse_value(input: &str, lineno: usize) -> Result<String, String> {
@@ -421,5 +421,17 @@ mod tests {
     fn parse_dotenv_strips_byte_order_mark() {
         let m = parse_dotenv("\u{feff}FOO=bar\n").unwrap();
         assert_eq!(m.get("FOO").unwrap(), "bar");
+    }
+
+    #[test]
+    fn load_dotenv_parse_error_includes_path() {
+        let dir = std::env::temp_dir();
+        let p = dir.join("envguard-parse-error.env");
+        let _ = fs::remove_file(&p);
+        fs::write(&p, "FOO bar\n").unwrap();
+        let err = load_dotenv(&p).unwrap_err();
+        assert!(err.contains(p.to_str().unwrap()));
+        assert!(err.contains("missing '='"));
+        let _ = fs::remove_file(&p);
     }
 }
