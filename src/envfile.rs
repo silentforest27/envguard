@@ -182,26 +182,25 @@ fn parse_quoted_value(
 
     if quote == '\'' {
         let rest = &trimmed[1..];
-        if let Some(end) = rest.find('\'') {
-            let content = &rest[..end];
-            let trailing_raw = &rest[end + 1..];
+        let (content, closed) = scan_single_segment(rest);
+        if let Some(idx) = closed {
+            let trailing_raw = &rest[idx + 1..];
             validate_trailing(trailing_raw, lineno)?;
-            return Ok((content.to_string(), start_idx + 1));
+            return Ok((content, start_idx + 1));
         }
 
-        let mut content = String::from(rest);
+        let mut content = content;
         let mut j = start_idx + 1;
         while j < lines.len() {
             let line = lines[j];
-            if let Some(end) = line.find('\'') {
-                content.push('\n');
-                content.push_str(&line[..end]);
-                let trailing_raw = &line[end + 1..];
+            let (segment, closed) = scan_single_segment(line);
+            content.push('\n');
+            content.push_str(&segment);
+            if let Some(idx) = closed {
+                let trailing_raw = &line[idx + 1..];
                 validate_trailing(trailing_raw, j + 1)?;
                 return Ok((content, j + 1));
             }
-            content.push('\n');
-            content.push_str(line);
             j += 1;
         }
         Err(format!("line {}: unterminated single-quoted value", lineno))
@@ -231,6 +230,28 @@ fn parse_quoted_value(
     } else {
         Err(format!("line {}: expected quoted value", lineno))
     }
+}
+
+fn scan_single_segment(input: &str) -> (String, Option<usize>) {
+    let mut result = String::new();
+    let mut escaped = false;
+    for (idx, c) in input.char_indices() {
+        if escaped {
+            result.push(c);
+            escaped = false;
+            continue;
+        }
+        if c == '\\' {
+            result.push(c);
+            escaped = true;
+            continue;
+        }
+        if c == '\'' {
+            return (result, Some(idx));
+        }
+        result.push(c);
+    }
+    (result, None)
 }
 
 fn scan_double_segment(input: &str) -> Result<(String, Option<usize>), String> {
