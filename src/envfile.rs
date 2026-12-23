@@ -3,9 +3,11 @@ use std::fs;
 use std::path::Path;
 
 pub fn parse_dotenv(text: &str) -> Result<BTreeMap<String, String>, String> {
-    let mut map = BTreeMap::new();
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    // Accept LF, CRLF, and lone CR line endings uniformly.
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
     let lines: Vec<&str> = text.lines().collect();
+    let mut map = BTreeMap::new();
     let mut i = 0;
     while i < lines.len() {
         let raw = lines[i];

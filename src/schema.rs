@@ -42,6 +42,8 @@ pub struct Schema {
 impl Schema {
     pub fn parse(text: &str) -> Result<Self, String> {
         let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+        // Accept LF, CRLF, and lone CR line endings uniformly.
+        let text = text.replace("\r\n", "\n").replace('\r', "\n");
         let mut vars = Vec::new();
         let mut seen = BTreeSet::new();
         for (lineno, raw) in text.lines().enumerate() {
