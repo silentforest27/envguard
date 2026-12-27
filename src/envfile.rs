@@ -235,23 +235,34 @@ fn parse_quoted_value(
 }
 
 fn scan_single_segment(input: &str) -> (String, Option<usize>) {
+    let chars: Vec<(usize, char)> = input.char_indices().collect();
     let mut result = String::new();
-    let mut escaped = false;
-    for (idx, c) in input.char_indices() {
-        if escaped {
-            result.push(c);
-            escaped = false;
-            continue;
-        }
+    let mut i = 0;
+    while i < chars.len() {
+        let (idx, c) = chars[i];
         if c == '\\' {
-            result.push(c);
-            escaped = true;
+            if i + 1 < chars.len() {
+                let (_, next) = chars[i + 1];
+                if next == '\'' {
+                    result.push('\'');
+                    i += 2;
+                    continue;
+                }
+                if next == '\\' {
+                    result.push('\\');
+                    i += 2;
+                    continue;
+                }
+            }
+            result.push('\\');
+            i += 1;
             continue;
         }
         if c == '\'' {
             return (result, Some(idx));
         }
         result.push(c);
+        i += 1;
     }
     (result, None)
 }
@@ -456,5 +467,11 @@ mod tests {
         assert!(err.contains(p.to_str().unwrap()));
         assert!(err.contains("missing '='"));
         let _ = fs::remove_file(&p);
+    }
+
+    #[test]
+    fn single_quoted_preserves_backslashes_and_escaped_quotes() {
+        let m = parse_dotenv("FOO='it\\'s and C:\\path'\n").unwrap();
+        assert_eq!(m.get("FOO").unwrap(), "it's and C:\\path");
     }
 }
