@@ -110,19 +110,19 @@ impl Schema {
                 }
             };
             let ty = match tokens[2] {
-                "string" => VarType::String,
-                "int" => VarType::Int,
-                "bool" => VarType::Bool,
-                "url" => VarType::Url,
+                "string" | "str" | "text" => VarType::String,
+                "int" | "integer" | "i32" | "i64" => VarType::Int,
+                "bool" | "boolean" => VarType::Bool,
+                "url" | "uri" => VarType::Url,
                 "port" => VarType::Port,
-                "float" => VarType::Float,
-                "email" => VarType::Email,
-                "uuid" => VarType::Uuid,
-                "host" | "hostname" => VarType::Host,
-                "ip" | "ipaddr" | "ip_address" | "ip-address" => VarType::Ip,
-                "ipv4" | "ip4" => VarType::Ipv4,
-                "ipv6" | "ip6" => VarType::Ipv6,
-                "path" => VarType::Path,
+                "float" | "number" | "double" | "decimal" | "f32" | "f64" => VarType::Float,
+                "email" | "mail" | "email_address" | "email-address" => VarType::Email,
+                "uuid" | "guid" => VarType::Uuid,
+                "host" | "hostname" | "domain" | "domain_name" | "domain-name" => VarType::Host,
+                "ip" | "ipaddr" | "ip_address" | "ip-address" | "ipaddress" => VarType::Ip,
+                "ipv4" | "ip4" | "v4" => VarType::Ipv4,
+                "ipv6" | "ip6" | "v6" => VarType::Ipv6,
+                "path" | "file" | "filepath" | "file_path" | "file-path" | "pathbuf" => VarType::Path,
                 "date" | "iso_date" | "isodate" => VarType::Date,
                 "time" | "iso_time" | "isotime" => VarType::Time,
                 "datetime" | "date_time" | "timestamp" | "iso_datetime" | "isodatetime" | "rfc3339" => {
@@ -130,7 +130,7 @@ impl Schema {
                 }
                 "duration" | "dur" => VarType::Duration,
                 "semver" | "version" => VarType::Semver,
-                "json" | "json_value" => VarType::Json,
+                "json" | "json_value" | "jsonvalue" => VarType::Json,
                 other => {
                     return Err(format!("line {}: unknown type '{}'", lineno + 1, other))
                 }
@@ -373,5 +373,22 @@ mod tests {
         )
         .unwrap();
         assert_eq!(s.vars.len(), 18);
+    }
+
+    #[test]
+    fn type_name_aliases_accepted() {
+        let s = Schema::parse(
+            "A optional boolean false\n\
+             B optional integer 1\n\
+             C optional number 1.5\n\
+             D optional uri https://example.com\n\
+             E optional guid 123e4567-e89b-12d3-a456-426614174000\n\
+             F optional domain example.com\n\
+             G optional file /tmp/envguard\n\
+             H optional str text\n\
+             I optional mail user@example.com\n",
+        )
+        .unwrap();
+        assert_eq!(s.vars.len(), 9);
     }
 }

@@ -8,7 +8,7 @@ loads values from a `.env` file, and applies defaults.
 ## Features
 
 - Required and optional variables
-- Type checking: `string`, `int`, `bool`, `url`, `port`, `float`, `email`, `uuid`, `host`, `ip`, `path`, `date`, `time`, `datetime`, `duration`, `semver`, `json`
+- Type checking: `string`, `int`, `bool`, `url`, `port`, `float`, `email`, `uuid`, `host`, `ip`, `port`, `float`, `email`, `uuid`, `host`, `ip`, `ipv4`, `ipv6`, `path`, `date`, `time`, `datetime`, `duration`, `semver`, `json` (common aliases such as `str`, `text`, `boolean`, `integer`, `number`, `uri`, `guid`, `mail`, `domain`, and `file` are also accepted)
 - Default values for optional variables
 - Default values are type-checked when the schema is parsed
 - Loads `.env` files (with optional `export` prefix and quoted values)
