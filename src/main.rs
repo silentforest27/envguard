@@ -50,10 +50,19 @@ fn main() {
                     eprintln!("envguard: --schema requires a value");
                     process::exit(2);
                 }
+                if args[i].is_empty() {
+                    eprintln!("envguard: --schema requires a non-empty value");
+                    process::exit(2);
+                }
                 schema_path = args[i].clone();
             }
             arg if arg.starts_with("--schema=") => {
-                schema_path = arg["--schema=".len()..].to_string();
+                let value = arg["--schema=".len()..].to_string();
+                if value.is_empty() {
+                    eprintln!("envguard: --schema requires a non-empty value");
+                    process::exit(2);
+                }
+                schema_path = value;
             }
             "--env" => {
                 i += 1;
@@ -61,10 +70,19 @@ fn main() {
                     eprintln!("envguard: --env requires a value");
                     process::exit(2);
                 }
+                if args[i].is_empty() {
+                    eprintln!("envguard: --env requires a non-empty value");
+                    process::exit(2);
+                }
                 env_paths.push(args[i].clone());
             }
             arg if arg.starts_with("--env=") => {
-                env_paths.push(arg["--env=".len()..].to_string());
+                let value = arg["--env=".len()..].to_string();
+                if value.is_empty() {
+                    eprintln!("envguard: --env requires a non-empty value");
+                    process::exit(2);
+                }
+                env_paths.push(value);
             }
             "--print" => print = true,
             "--json" => json = true,
