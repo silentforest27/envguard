@@ -248,11 +248,6 @@ fn scan_single_segment(input: &str) -> (String, Option<usize>) {
                     i += 2;
                     continue;
                 }
-                if next == '\\' {
-                    result.push('\\');
-                    i += 2;
-                    continue;
-                }
             }
             result.push('\\');
             i += 1;
@@ -471,7 +466,7 @@ mod tests {
 
     #[test]
     fn single_quoted_preserves_backslashes_and_escaped_quotes() {
-        let m = parse_dotenv("FOO='it\\'s and C:\\path'\n").unwrap();
-        assert_eq!(m.get("FOO").unwrap(), "it's and C:\\path");
+        let m = parse_dotenv("FOO='it\\'s and C:\\\\path'\n").unwrap();
+        assert_eq!(m.get("FOO").unwrap(), "it's and C:\\\\path");
     }
 }
