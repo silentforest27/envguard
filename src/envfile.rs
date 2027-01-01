@@ -250,11 +250,12 @@ fn scan_single_segment(input: &str) -> (String, Option<usize>) {
             continue;
         }
         if c == '\'' {
-            // A quote is escaped only when preceded by an odd number of
-            // backslashes. This keeps a trailing backslash (an even count when
-            // combined with itself) from swallowing the closing quote.
+            // A backslash escapes a quote when an odd number of backslashes
+            // precede it. The closing quote is special: if no quote follows in
+            // this segment, it cannot be an escaped quote, so every preceding
+            // backslash is preserved with the value.
             let trailing_backslashes = result.chars().rev().take_while(|&ch| ch == '\\').count();
-            if trailing_backslashes % 2 == 1 {
+            if trailing_backslashes % 2 == 1 && input[idx + 1..].contains('\'') {
                 result.pop();
                 result.push('\'');
                 i += 1;
