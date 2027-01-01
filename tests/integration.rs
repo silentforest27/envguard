@@ -206,3 +206,21 @@ fn quiet_success_suppresses_success_message() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.is_empty());
 }
+
+#[test]
+fn single_quoted_trailing_backslash_preserved() {
+    let dir = tmpdir("single-quoted-trailing-backslash");
+    fs::write(dir.join(".env.schema"), "FOO optional string\n").unwrap();
+    fs::write(dir.join(".env"), "FOO='C:\\foo\\'\n").unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_envguard"))
+        .arg("--schema")
+        .arg(dir.join(".env.schema"))
+        .arg("--env")
+        .arg(dir.join(".env"))
+        .arg("--print")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("FOO=C:\\foo\\"), "stdout: {}", stdout);
+}

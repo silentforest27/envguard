@@ -90,11 +90,11 @@ fn parse_value(input: &str, lineno: usize) -> Result<String, String> {
     let first = trimmed.chars().next().unwrap();
     if first == '\'' {
         let rest = &trimmed[1..];
-        let end = rest
-            .find('\'')
-            .ok_or_else(|| format!("line {}: unterminated single-quoted value", lineno))?;
-        let content = &rest[..end];
-        let trailing_raw = &rest[end + 1..];
+        let (content, closed) = scan_single_segment(rest);
+        let idx = closed.ok_or_else(|| {
+            format!("line {}: unterminated single-quoted value", lineno)
+        })?;
+        let trailing_raw = &rest[idx + 1..];
         let trailing = trailing_raw.trim();
         if !trailing.is_empty() {
             let leading = trailing_raw.trim_start();
@@ -107,7 +107,7 @@ fn parse_value(input: &str, lineno: usize) -> Result<String, String> {
                 ));
             }
         }
-        Ok(content.to_string())
+        Ok(content)
     } else if first == '"' {
         let mut result = String::new();
         let mut chars = trimmed[1..].chars();
@@ -241,19 +241,25 @@ fn scan_single_segment(input: &str) -> (String, Option<usize>) {
     while i < chars.len() {
         let (idx, c) = chars[i];
         if c == '\\' {
-            if i + 1 < chars.len() {
-                let (_, next) = chars[i + 1];
-                if next == '\'' {
-                    result.push('\'');
-                    i += 2;
-                    continue;
-                }
-            }
+            // Preserve the backslash literally. Whether it escapes a following
+            // quote is decided when that quote is encountered, so that a run of
+            // backslashes ending at the closing quote obeys the usual even/odd
+            // rule instead of always consuming the quote.
             result.push('\\');
             i += 1;
             continue;
         }
         if c == '\'' {
+            // A quote is escaped only when preceded by an odd number of
+            // backslashes. This keeps a trailing backslash (an even count when
+            // combined with itself) from swallowing the closing quote.
+            let trailing_backslashes = result.chars().rev().take_while(|&ch| ch == '\\').count();
+            if trailing_backslashes % 2 == 1 {
+                result.pop();
+                result.push('\'');
+                i += 1;
+                continue;
+            }
             return (result, Some(idx));
         }
         result.push(c);
@@ -468,5 +474,11 @@ mod tests {
     fn single_quoted_preserves_backslashes_and_escaped_quotes() {
         let m = parse_dotenv("FOO='it\\'s and C:\\\\path'\n").unwrap();
         assert_eq!(m.get("FOO").unwrap(), "it's and C:\\\\path");
+    }
+
+    #[test]
+    fn single_quoted_trailing_backslash_preserved() {
+        let m = parse_dotenv("FOO='C:\\foo\\'\n").unwrap();
+        assert_eq!(m.get("FOO").unwrap(), "C:\\foo\\");
     }
 }
