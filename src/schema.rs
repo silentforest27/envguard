@@ -211,16 +211,27 @@ fn strip_inline_comment(line: &str) -> &str {
         }
 
         if in_single {
-            if escape {
-                escape = false;
-                continue;
-            }
-            if c == '\\' {
-                escape = true;
-                continue;
-            }
             if c == '\'' {
-                in_single = false;
+                // Match the single-quoted scanner in envfile.rs: a backslash
+                // escapes a quote only when an odd number of backslashes
+                // precede it and another quote follows. Otherwise a trailing
+                // run of backslashes is preserved and this quote closes the
+                // value.
+                let mut backslashes = 0usize;
+                let mut j = i;
+                while j > 0 {
+                    let prev = line[..j].chars().last().unwrap();
+                    if prev == '\\' {
+                        backslashes += 1;
+                        j -= prev.len_utf8();
+                    } else {
+                        break;
+                    }
+                }
+                let later_quote = line[i + c.len_utf8()..].contains('\'');
+                if !(backslashes % 2 == 1 && later_quote) {
+                    in_single = false;
+                }
             }
             continue;
         }
@@ -300,6 +311,12 @@ mod tests {
     fn single_quoted_default_with_escaped_quote() {
         let s = Schema::parse(r"MSG optional string 'it\'s' # trailing").unwrap();
         assert_eq!(s.vars[0].default.as_deref(), Some(r"'it\'s'"));
+    }
+
+    #[test]
+    fn single_quoted_default_trailing_backslash_strips_inline_comment() {
+        let s = Schema::parse(r"MSG optional string 'C:\foo\' # trailing").unwrap();
+        assert_eq!(s.vars[0].default.as_deref(), Some(r"'C:\foo\'"));
     }
 
     #[test]
