@@ -255,7 +255,13 @@ fn scan_single_segment(input: &str) -> (String, Option<usize>) {
             // this segment, it cannot be an escaped quote, so every preceding
             // backslash is preserved with the value.
             let trailing_backslashes = result.chars().rev().take_while(|&ch| ch == '\\').count();
-            if trailing_backslashes % 2 == 1 && input[idx + 1..].contains('\'') {
+            let after = &input[idx + 1..];
+            let later_quote = if trailing_is_comment_or_empty(after) {
+                false
+            } else {
+                after.contains('\'')
+            };
+            if trailing_backslashes % 2 == 1 && later_quote {
                 result.pop();
                 result.push('\'');
                 i += 1;
@@ -267,6 +273,15 @@ fn scan_single_segment(input: &str) -> (String, Option<usize>) {
         i += 1;
     }
     (result, None)
+}
+
+fn trailing_is_comment_or_empty(input: &str) -> bool {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    let leading = input.trim_start();
+    leading.starts_with('#') && input.len() > leading.len()
 }
 
 fn scan_double_segment(input: &str) -> Result<(String, Option<usize>), String> {
